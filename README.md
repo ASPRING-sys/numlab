@@ -70,7 +70,9 @@ ctest --test-dir build-core -L linalg --output-on-failure
 
 ## 可选 Qt 界面
 
-设置 `NUMLAB_BUILD_GUI=ON` 才会查找 Qt 6 Widgets。在本机使用与 Qt 配套的 MinGW：
+界面支持行列式、转置、矩阵加减、数乘、矩阵乘法、高斯消元和方程组求解，提供双矩阵输入、示例填充及结果复制。使用说明见 [Qt 界面说明](docs/GUI.md)。
+
+设置 `NUMLAB_BUILD_GUI=ON` 才会查找 Qt 6 Widgets。启用测试时还需要 Qt 6 Test；界面测试可用 `ctest --test-dir build-gui -L gui --output-on-failure` 单独运行。在本机使用与 Qt 配套的 MinGW：
 
 ```powershell
 cmake -S . -B build-gui -G Ninja `
