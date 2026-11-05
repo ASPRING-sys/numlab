@@ -1,8 +1,9 @@
 #include "numlab/linalg/lu.h"
 #include "numlab/linalg/gaussian_elimination.h"
+#include "numlab/linalg/tolerance.h"
+
 #include <algorithm>
-#include <cmath>
-#include <stdexcept>
+#include <limits>
 
 namespace numlab::linalg {
 

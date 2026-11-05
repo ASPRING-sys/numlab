@@ -1,3 +1,6 @@
+#include "matrix_window.h"
+
+#include <QAbstractItemDelegate>
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
@@ -24,15 +27,16 @@
 #include <QSignalBlocker>
 #include <QSplitter>
 
-#include "matrix_window.h"
-
 #include "numlab/core/matrix.h"
 #include "numlab/linalg/determinant.h"
 #include "numlab/linalg/gaussian_elimination.h"
 #include "numlab/linalg/solve.h"
+#include "numlab/linalg/tolerance.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <exception>
 #include <limits>
 #include <stdexcept>
 #include <vector>

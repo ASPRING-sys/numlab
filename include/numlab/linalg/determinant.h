@@ -1,9 +1,7 @@
 #pragma once
 
 #include "numlab/core/matrix.h"
-#include "numlab/linalg/tolerance.h"
 #include <optional>
-#include <limits>
 
 namespace numlab::linalg {
 

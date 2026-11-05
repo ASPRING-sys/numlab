@@ -1,9 +1,11 @@
 #include "numlab/linalg/solve.h"
 #include "numlab/linalg/gaussian_elimination.h"
 #include "numlab/linalg/tolerance.h"
-#include <vector>
+
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <stdexcept>
 namespace numlab::linalg
 {
     Matrix<double> solve(const Matrix<double>& A, const Matrix<double>& b)
