@@ -9,7 +9,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSpinBox>
+#include <QTabBar>
 #include <QTableWidget>
 #include <QTest>
 
@@ -166,20 +168,20 @@ int main(int argc, char* argv[])
     });
     check("pivoted LU shows and copies the selected factor", [](Fixture& f) {
         f.example(8); f.click("calculateButton");
-        auto* factors = f.widget<QComboBox>("luFactorInput");
+        auto* factors = f.widget<QTabBar>("luFactorInput");
         require(factors->isVisible(), "LU factor selector visible");
         require(!f.widget<QGroupBox>("bPanel")->isVisible(), "LU only uses A");
         f.result(3, 3, {1, 0, 0, 0, 1, 0, 0.25, -0.625, 1});
-        factors->setCurrentIndex(1);
+        QTest::mouseClick(factors, Qt::LeftButton, Qt::NoModifier, factors->tabRect(1).center());
         f.result(3, 3, {4, 5, 6, 0, 2, 1, 0, 0, 2.125});
-        factors->setCurrentIndex(2);
+        QTest::mouseClick(factors, Qt::LeftButton, Qt::NoModifier, factors->tabRect(2).center());
         f.result(3, 3, {0, 0, 1, 1, 0, 0, 0, 1, 0});
         f.click("copyButton");
         require(QApplication::clipboard()->text() == "0\t0\t1\n1\t0\t0\n0\t1\t0", "copies P rather than L or U");
     });
     check("rectangular LU and editing invalidation", [](Fixture& f) {
         f.operation(8); f.input("a", 2, 3, {0, 1, 2, 0, 3, 4}); f.click("calculateButton");
-        auto* factors = f.widget<QComboBox>("luFactorInput");
+        auto* factors = f.widget<QTabBar>("luFactorInput");
         f.result(2, 2, {1, 0, 1.0 / 3, 1});
         factors->setCurrentIndex(1);
         f.result(2, 3, {0, 3, 4, 0, 0, 2.0 / 3});
@@ -195,7 +197,7 @@ int main(int argc, char* argv[])
     check("LU rejects a nonfinite U before displaying any factor", [](Fixture& f) {
         f.operation(8); f.input("a", 2, 2, {1e308, 1e308, 1e308, -1e308});
         f.click("calculateButton"); f.error(QStringLiteral("超出有限数值范围"));
-        require(!f.widget<QComboBox>("luFactorInput")->isVisible(), "no partial LU result");
+        require(!f.widget<QTabBar>("luFactorInput")->isVisible(), "no partial LU result");
     });
     check("overdetermined consistent system", [](Fixture& f) {
         f.operation(7); f.input("a", 3, 2, {1, 0, 0, 1, 1, 1}); f.input("b", 3, 1, {2, 3, 5});
@@ -270,8 +272,29 @@ int main(int argc, char* argv[])
         auto* a = f.widget<QTableWidget>("aTable");
         require(a->item(0, 0)->text() == "1", "old value preserved");
         require(a->item(2, 2)->text() == "0", "new cells initialized");
-        require(!a->verticalHeader()->isVisible(), "row labels remain hidden");
-        require(a->horizontalHeader()->sectionResizeMode(0) == QHeaderView::Stretch, "cells stretch");
+        require(!a->verticalHeader()->isVisible() && !a->horizontalHeader()->isVisible(),
+                "no row or column labels");
+        require(!a->showGrid(), "no spreadsheet grid");
+        QApplication::processEvents();
+        const int width = a->columnWidth(0);
+        const int pixels = a->font().pixelSize();
+        require(a->viewport()->width() <= a->horizontalHeader()->length(), "matrix fits its contents");
+        f.window.resize(1200, 900);
+        QApplication::processEvents();
+        require(a->columnWidth(0) == width && a->font().pixelSize() == pixels,
+                "window resize does not stretch cells or scale numbers");
+    });
+    check("large matrices scroll inside the input panel", [](Fixture& f) {
+        f.input("a", 20, 20, std::vector<double>(400, 0));
+        f.window.resize(f.window.minimumSize());
+        QApplication::processEvents();
+        auto* table = f.widget<QTableWidget>("aTable");
+        require(table->horizontalScrollBar()->maximum() > 0, "horizontal overflow scrolls");
+        require(table->verticalScrollBar()->maximum() > 0, "vertical overflow scrolls");
+        auto* lastCell = table->item(19, 19);
+        table->scrollToItem(lastCell);
+        require(table->viewport()->rect().intersects(table->visualItemRect(lastCell)),
+                "last cell can be reached");
     });
     check("editing invalidates previous result", [](Fixture& f) {
         f.example(2); f.click("calculateButton"); f.result(2, 2, {3, 3, 4, 7});
@@ -307,6 +330,8 @@ int main(int argc, char* argv[])
         QApplication::processEvents();
         auto* editor = qobject_cast<QLineEdit*>(QApplication::focusWidget());
         require(editor && table->isAncestorOf(editor), "cell editor active");
+        require(editor->alignment().testFlag(Qt::AlignHCenter), "editing stays centered");
+        require(editor->font().pixelSize() == table->font().pixelSize(), "editing keeps the same font size");
         editor->setText("12"); QTest::keyClick(editor, Qt::Key_Right); QTest::qWait(10);
         require(table->item(0, 0)->text() == "12", "arrow commits cell");
         require(table->currentColumn() == 1 && table->currentRow() == 0, "arrow changes cell");
@@ -314,6 +339,8 @@ int main(int argc, char* argv[])
         require(editor && table->isAncestorOf(editor), "next cell editor active");
         editor->setText("13"); f.click("calculateButton");
         f.result(2, 2, {13, 15, 4, 7});
+        require(f.widget<QTableWidget>("resultTable")->font().pixelSize() == table->font().pixelSize(),
+                "input and result use the same font size");
     });
 
     if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--screenshot") {

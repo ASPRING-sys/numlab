@@ -3,19 +3,27 @@
 #include <QAbstractItemDelegate>
 #include <QAbstractItemView>
 #include <QApplication>
+#include <QColor>
 #include <QComboBox>
 #include <QEvent>
 #include <QFont>
+#include <QFontMetrics>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QPainter>
+#include <QPen>
 #include <QPushButton>
-#include <QResizeEvent>
+#include <QScrollBar>
+#include <QSizePolicy>
 #include <QString>
 #include <QStringList>
 #include <QSpinBox>
 #include <QStyledItemDelegate>
+#include <QStyleOptionViewItem>
+#include <QTabBar>
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QTimer>
@@ -43,19 +51,41 @@
 
 using numlab::Matrix;
 
+namespace {
+constexpr int matrixFontPixels = 16;
+constexpr int matrixRowHeight = 36;
+constexpr int matrixColumnWidth = 76;
+constexpr int maxMatrixColumnWidth = 240;
+constexpr int bracketMargin = 12;
+}
+
 class MatrixTableWidget final : public QTableWidget
 {
 public:
     MatrixTableWidget(int rows, int columns, QWidget* parent = nullptr)
         : QTableWidget(rows, columns, parent)
     {
+        QFont matrixFont = font();
+        matrixFont.setPixelSize(matrixFontPixels);
+        matrixFont.setBold(false);
+        setFont(matrixFont);
+        setShowGrid(false);
+        setFrameShape(QFrame::NoFrame);
+        setWordWrap(false);
+        setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
+        setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+        horizontalHeader()->hide();
+        verticalHeader()->hide();
+        horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+        horizontalHeader()->setDefaultSectionSize(matrixColumnWidth);
+        verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+        verticalHeader()->setDefaultSectionSize(matrixRowHeight);
     }
+
+    QSize minimumSizeHint() const override { return {0, 0}; }
 
     void prepareCells()
     {
-        horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-        verticalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-
         for (int row = 0; row < rowCount(); ++row) {
             for (int column = 0; column < columnCount(); ++column) {
                 QTableWidgetItem* cell = item(row, column);
@@ -69,39 +99,79 @@ public:
                 cell->setTextAlignment(Qt::AlignCenter);
             }
         }
+    }
 
-        updateCellFont();
+    void fitColumns()
+    {
+        const QFontMetrics metrics(font());
+        for (int column = 0; column < columnCount(); ++column) {
+            int width = matrixColumnWidth;
+            for (int row = 0; row < rowCount(); ++row) {
+                if (const auto* cell = item(row, column)) {
+                    width = std::max(width, metrics.horizontalAdvance(cell->text()) + 24);
+                }
+            }
+            setColumnWidth(column, std::min(width, maxMatrixColumnWidth));
+        }
+    }
+};
+
+class MatrixFrame final : public QWidget
+{
+public:
+    MatrixFrame(int rows, int columns, QWidget* parent)
+        : QWidget(parent), table_(new MatrixTableWidget(rows, columns, this))
+    {
+        auto* layout = new QVBoxLayout(this);
+        layout->setContentsMargins(bracketMargin, 4, bracketMargin, 4);
+        layout->addWidget(table_);
+        setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Maximum);
+        connect(table_, &QTableWidget::itemChanged, this, [this] { fitContents(); });
+        connect(table_->horizontalScrollBar(), &QScrollBar::rangeChanged, this, [this] { update(); });
+    }
+
+    MatrixTableWidget* table() const { return table_; }
+
+    void fitContents()
+    {
+        table_->fitColumns();
+        updateGeometry();
+        update();
+    }
+
+    QSize sizeHint() const override
+    {
+        return {table_->horizontalHeader()->length() + 2 * bracketMargin,
+                table_->verticalHeader()->length() + 8};
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        return {matrixColumnWidth + 2 * bracketMargin, matrixRowHeight + 8};
     }
 
 protected:
-    void resizeEvent(QResizeEvent* event) override
+    void paintEvent(QPaintEvent*) override
     {
-        QTableWidget::resizeEvent(event);
-        updateCellFont();
+        if (table_->rowCount() == 0 || table_->columnCount() == 0) return;
+
+        const int top = 5;
+        const int bottom = std::max(top, table_->viewport()->height() + 2);
+        const int left = 3;
+        const int right = width() - 4;
+        constexpr int arm = 7;
+        QPainter painter(this);
+        painter.setPen(QPen(QColor("#50617b"), 1.5));
+        const QPoint leftBracket[] = {{left + arm, top}, {left, top},
+                                      {left, bottom}, {left + arm, bottom}};
+        const QPoint rightBracket[] = {{right - arm, top}, {right, top},
+                                       {right, bottom}, {right - arm, bottom}};
+        painter.drawPolyline(leftBracket, 4);
+        painter.drawPolyline(rightBracket, 4);
     }
 
 private:
-    void updateCellFont()
-    {
-        if (rowCount() == 0 || columnCount() == 0) {
-            return;
-        }
-
-        const int cellWidth = viewport()->width() / columnCount();
-        const int cellHeight = viewport()->height() / rowCount();
-        const int fontPixels = std::clamp(
-            std::min(cellWidth, cellHeight) / 4,
-            13,
-            24);
-
-        if (font().pixelSize() == fontPixels) {
-            return;
-        }
-
-        QFont cellFont = font();
-        cellFont.setPixelSize(fontPixels);
-        setFont(cellFont);
-    }
+    MatrixTableWidget* table_;
 };
 
 class ArrowNavigationDelegate final : public QStyledItemDelegate
@@ -113,6 +183,22 @@ public:
     }
 
 protected:
+    QWidget* createEditor(QWidget* parent, const QStyleOptionViewItem& option,
+                          const QModelIndex&) const override
+    {
+        auto* editor = new QLineEdit(parent);
+        editor->setObjectName("matrixCellEditor");
+        editor->setAlignment(Qt::AlignCenter);
+        editor->setFont(option.font);
+        return editor;
+    }
+
+    void updateEditorGeometry(QWidget* editor, const QStyleOptionViewItem& option,
+                              const QModelIndex&) const override
+    {
+        editor->setGeometry(option.rect.adjusted(2, 2, -2, -2));
+    }
+
     bool eventFilter(QObject* editor, QEvent* event) override
     {
         if (event->type() != QEvent::KeyPress) {
@@ -220,7 +306,14 @@ MatrixWindow::MatrixWindow(QWidget* parent) : QWidget(parent)
         "QPushButton { padding: 7px 14px; }"
         "QPushButton#calculateButton { background: #245bdb; color: white;"
         " border: 0; border-radius: 5px; font-weight: bold; }"
-        "QTableWidget { background: white; gridline-color: #e0e5ee; border: 0; }"));
+        "QTableWidget { background: white; border: 0; }"
+        "QTableWidget::item:selected { background: #edf3ff; color: #172d4f; }"
+        "QLineEdit#matrixCellEditor { background: #edf3ff; color: #172d4f;"
+        " border: 1px solid #507de3; border-radius: 4px; padding: 0; }"
+        "QTabBar#luFactorInput::tab { background: #f0f3f8; color: #475873;"
+        " border: 1px solid #d9e1ee; border-radius: 4px; margin-left: 4px; padding: 4px 12px; }"
+        "QTabBar#luFactorInput::tab:selected { background: #eaf1ff; color: #214eaf;"
+        " border-color: #a8bef1; font-weight: bold; }"));
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(18, 14, 18, 14);
     auto* title = new QLabel(QStringLiteral("NumLab  矩阵实验室"), this);
@@ -285,35 +378,39 @@ MatrixWindow::MatrixWindow(QWidget* parent) : QWidget(parent)
     resultLabel_ = new QLabel(resultBox);
     resultLabel_->setObjectName("resultLabel");
     resultLabel_->setWordWrap(true);
-    luFactor_ = new QComboBox(resultBox);
+    luFactor_ = new QTabBar(resultBox);
     luFactor_->setObjectName("luFactorInput");
     luFactor_->setAccessibleName(QStringLiteral("选择 LU 分解结果"));
-    luFactor_->addItems({QStringLiteral("L · 下三角"), QStringLiteral("U · 消元结果"),
-                        QStringLiteral("P · 行置换")});
-    resultTable_ = new MatrixTableWidget(0, 0, resultBox);
+    luFactor_->setExpanding(false);
+    luFactor_->setTabToolTip(luFactor_->addTab("L"), QStringLiteral("单位下三角矩阵 L"));
+    luFactor_->setTabToolTip(luFactor_->addTab("U"), QStringLiteral("消元结果 U"));
+    luFactor_->setTabToolTip(luFactor_->addTab("P"), QStringLiteral("行置换矩阵 P"));
+    resultFrame_ = new MatrixFrame(0, 0, resultBox);
+    resultTable_ = resultFrame_->table();
     resultTable_->setObjectName("resultTable");
-    resultTable_->verticalHeader()->hide();
     resultTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     resultTable_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     auto* resultHeader = new QHBoxLayout();
     resultHeader->addWidget(resultLabel_, 1);
     resultHeader->addWidget(luFactor_, 0, Qt::AlignTop);
     resultLayout->addLayout(resultHeader);
-    resultLayout->addWidget(resultTable_, 1);
+    resultLayout->addWidget(resultFrame_, 1, Qt::AlignCenter);
     root->addWidget(resultBox, 2);
     connect(operation_, &QComboBox::currentIndexChanged, this, [this] { updateOperation(); });
     connect(example, &QPushButton::clicked, this, [this] { loadExample(); });
     connect(calculateButton, &QPushButton::clicked, this, [this] { calculate(); });
-    connect(luFactor_, &QComboBox::currentIndexChanged, this, [this] { showLUFactor(); });
+    connect(luFactor_, &QTabBar::currentChanged, this, [this] { showLUFactor(); });
     connect(scalar_, &QLineEdit::textChanged, this, [this] { resetResult(); });
     connect(copyButton_, &QPushButton::clicked, this, [this] {
         QApplication::clipboard()->setText(resultText_);
     });
     connect(clear, &QPushButton::clicked, this, [this] {
-        for (auto* table : {a_.table, b_.table}) {
+        for (auto* frame : {a_.frame, b_.frame}) {
+            auto* table = frame->table();
             const QSignalBlocker blocker(table);
             for (int r = 0; r < table->rowCount(); ++r)
                 for (int c = 0; c < table->columnCount(); ++c) table->item(r, c)->setText("0");
+            frame->fitContents();
         }
         resetResult();
     });
@@ -340,12 +437,16 @@ MatrixWindow::InputPanel MatrixWindow::createInput(const QString& title, const Q
     dimensions->addWidget(cols);
     dimensions->addStretch();
     layout->addLayout(dimensions);
-    auto* table = new MatrixTableWidget(2, 2, box);
+    auto* frame = new MatrixFrame(2, 2, box);
+    auto* table = frame->table();
     table->setObjectName(prefix + "Table");
-    table->verticalHeader()->hide();
     table->setItemDelegate(new ArrowNavigationDelegate(table));
-    table->prepareCells();
-    layout->addWidget(table, 1);
+    {
+        const QSignalBlocker blocker(table);
+        table->prepareCells();
+    }
+    frame->fitContents();
+    layout->addWidget(frame, 1, Qt::AlignCenter);
     const auto resize = [this, prefix] {
         auto& panel = prefix == "a" ? a_ : b_;
         resizeInput(panel);
@@ -354,7 +455,7 @@ MatrixWindow::InputPanel MatrixWindow::createInput(const QString& title, const Q
     connect(rows, &QSpinBox::valueChanged, this, resize);
     connect(cols, &QSpinBox::valueChanged, this, resize);
     connect(table, &QTableWidget::itemChanged, this, [this] { resetResult(); });
-    return {box, table, rows, cols};
+    return {box, frame, table, rows, cols};
 }
 
 void MatrixWindow::resizeInput(InputPanel& panel)
@@ -363,6 +464,7 @@ void MatrixWindow::resizeInput(InputPanel& panel)
     panel.table->setRowCount(panel.rows->value());
     panel.table->setColumnCount(panel.columns->value());
     panel.table->prepareCells();
+    panel.frame->fitContents();
     resetResult();
 }
 
@@ -390,7 +492,7 @@ void MatrixWindow::resetResult()
     resultLabel_->setText(QStringLiteral("填入矩阵，点击“计算”。支持小数及科学计数法；编辑时可用方向键移动。"));
     luResult_.reset();
     luFactor_->hide();
-    resultTable_->hide();
+    resultFrame_->hide();
     resultText_.clear();
     copyButton_->setEnabled(false);
 }
@@ -426,6 +528,7 @@ Matrix<double> MatrixWindow::readMatrix(InputPanel& panel, const QString& name)
 void MatrixWindow::showMatrix(const Matrix<double>& matrix, const QString& description)
 {
     requireFiniteResult(matrix);
+    const QSignalBlocker blocker(resultTable_);
     resultTable_->setRowCount(matrix.rows());
     resultTable_->setColumnCount(matrix.columns());
     resultTable_->prepareCells();
@@ -439,11 +542,12 @@ void MatrixWindow::showMatrix(const Matrix<double>& matrix, const QString& descr
         }
         lines.push_back(entries.join('\t'));
     }
+    resultFrame_->fitContents();
     resultText_ = lines.join('\n');
     resultLabel_->setStyleSheet("color: #146c2e;");
     resultLabel_->setText(description + QStringLiteral("  ·  %1 行 × %2 列").arg(matrix.rows()).arg(matrix.columns()));
     copyButton_->setEnabled(true);
-    resultTable_->show();
+    resultFrame_->show();
 }
 
 void MatrixWindow::showLUFactor()
@@ -554,6 +658,7 @@ void MatrixWindow::fillInput(InputPanel& panel, int rows, int cols, const std::v
     for (int r = 0; r < rows; ++r)
         for (int c = 0; c < cols; ++c)
             panel.table->item(r, c)->setText(number(values[static_cast<std::size_t>(r * cols + c)]));
+    panel.frame->fitContents();
 }
 
 void MatrixWindow::loadExample()

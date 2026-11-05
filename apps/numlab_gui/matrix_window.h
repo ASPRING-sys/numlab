@@ -15,6 +15,8 @@ class QLabel;
 class QLineEdit;
 class QPushButton;
 class QSpinBox;
+class QTabBar;
+class MatrixFrame;
 class MatrixTableWidget;
 
 class MatrixWindow final : public QWidget {
@@ -24,6 +26,7 @@ public:
 private:
     struct InputPanel {
         QGroupBox* box;
+        MatrixFrame* frame;
         MatrixTableWidget* table;
         QSpinBox* rows;
         QSpinBox* columns;
@@ -48,7 +51,8 @@ private:
     QWidget* scalarPanel_{};
     QLineEdit* scalar_{};
     QLabel* resultLabel_{};
-    QComboBox* luFactor_{};
+    QTabBar* luFactor_{};
+    MatrixFrame* resultFrame_{};
     MatrixTableWidget* resultTable_{};
     QPushButton* copyButton_{};
     QString resultText_;
