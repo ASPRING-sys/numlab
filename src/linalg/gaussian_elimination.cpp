@@ -97,10 +97,11 @@ namespace numlab::linalg {
             }
             if (bestRow != pivotRow) {
                 rowExchange(res, row, col, bestRow, pivotRow);
+                result.rowExchangeRecords.push_back({ bestRow, pivotRow,pivotCol });
                 ++result.exchangeCount;
             }
 
-            elimination(res, row, col, pivotRow, pivotCol, result.records);
+            elimination(res, row, col, pivotRow, pivotCol, result.eliminationRecords);
             result.pivotColums[pivotRow] = pivotCol;
             ++pivotRow;
         }

@@ -28,12 +28,12 @@ bool testEliminationRecords()
     const int targetRows[] = {1, 2, 2};
     const int pivotRows[] = {0, 0, 1};
     const double factors[] = {0.5, -0.25, 0.25};
-    bool correct = result.records.size() == 3 && repeated.records.size() == 3
+    bool correct = result.eliminationRecords.size() == 3 && repeated.eliminationRecords.size() == 3
         && result.exchangeCount == 0 && matrix.data() == values;
     if (correct) {
         for (std::size_t i = 0; i < 3; ++i) {
-            const auto& record = result.records[i];
-            const auto& again = repeated.records[i];
+            const auto& record = result.eliminationRecords[i];
+            const auto& again = repeated.eliminationRecords[i];
             correct = correct && record.targetRow == targetRows[i]
                 && record.pivotRow == pivotRows[i] && record.factor == factors[i]
                 && again.targetRow == targetRows[i] && again.pivotRow == pivotRows[i]
@@ -43,7 +43,7 @@ bool testEliminationRecords()
     std::cout << (correct ? "[PASS] " : "[FAIL] ")
               << "each eliminated row retains its signed fractional factor across pivot steps\n";
     if (!correct) {
-        for (const auto& record : result.records) {
+        for (const auto& record : result.eliminationRecords) {
             std::cout << "  target=" << record.targetRow << ", pivot=" << record.pivotRow
                       << ", factor=" << record.factor << '\n';
         }

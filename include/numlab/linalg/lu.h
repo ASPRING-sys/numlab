@@ -4,11 +4,12 @@
 
 namespace numlab::linalg {
 
-    // 当前学习阶段：不换行的 LU 分解，目标是 A = L * U。
+    // 当前阶段：不换行的 LU 分解，目标是 A = L * U。
     // 后续加入部分主元选取时，需要扩展结果以记录行交换。
     struct LUResult {
         Matrix<double> L;
         Matrix<double> U;
+        Matrix<double> P;
     };
 
     // 仅声明，算法尚未实现。

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 namespace numlab::linalg {
 
@@ -16,8 +17,12 @@ namespace numlab::linalg {
         const int n = matrix.columns();
         numlab::Matrix<double> U = matrix;
         numlab::Matrix<double> L(m, m);
+        numlab::Matrix<double> P(m, m);
         for (int i = 0;i < m;i++) {
             L(i, i) = 1.0;
+        }
+        for (int i = 0;i < m;i++) {
+            P(i, i) = 1.0;
         }
         numlab::linalg::Tolerance tolerance{};
         tolerance.absolute = 0.0;
@@ -26,10 +31,21 @@ namespace numlab::linalg {
         result = numlab::linalg::gaussian_elimination(U, U.columns(), tolerance);
 
         //通过records的数据完成L,U的构造
-        for (auto i : result.records) {
+        for (auto i : result.eliminationRecords) {
             L(i.targetRow, i.pivotRow) = i.factor;
         }
+
         U = numlab::Matrix<double>(m, n, result.data);
-        return { L,U };
+        //构造行交换矩阵P
+        for (auto i : result.rowExchangeRecords) {
+            for (int j = 0;j < m;j++) {
+                std::swap(P(i.row1, j), P(i.row2, j));
+            }
+            for (int j = 0;j < i.row2;j++) {
+                std::swap(L(i.row1, j), L(i.row2, j));
+            }
+        }
+
+        return { L,U,P };
     }
 }  // namespace numlab::linalg
