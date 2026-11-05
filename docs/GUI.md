@@ -24,6 +24,14 @@
 
 ## 构建及运行
 
+Windows 下双击项目根目录的 `Build-Qt.cmd` 即可构建。脚本使用本机已验证的 Qt 和 MinGW 安装位置，复用 `build-gui`，构建完成后打印程序路径。也可以从终端运行：
+
+```powershell
+.\Build-Qt.cmd --run --no-pause
+```
+
+`--run` 会在构建成功后启动界面，并为该进程设置 Qt 运行路径；`--no-pause` 适合在已打开的终端中运行。安装位置不同的机器可通过环境变量 `NUMLAB_CMAKE_EXE`、`NUMLAB_NINJA_EXE`、`NUMLAB_MINGW_BIN` 和 `NUMLAB_QT_PREFIX` 覆盖默认路径；`NUMLAB_BUILD_DIR` 可指定另一个构建目录。
+
 需要 C++17、CMake、Qt 6 Widgets；启用测试时需要 Qt 6 Test。数学库自身不依赖 Qt。Windows 下须使用与 Qt 配套的编译器。
 
 本机 PowerShell 示例，从项目根目录执行：
