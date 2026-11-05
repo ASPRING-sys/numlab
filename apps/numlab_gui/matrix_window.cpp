@@ -175,11 +175,18 @@ private:
 
 namespace {
 enum Operation { Determinant, Transpose, Addition, Subtraction, ScalarProduct,
-                 MatrixProduct, Gaussian, Solve };
+                 MatrixProduct, Gaussian, Solve, PivotedLU };
 
 QString number(double value)
 {
     return QString::number(value, 'g', 15);
+}
+
+void requireFiniteResult(const Matrix<double>& matrix)
+{
+    for (double value : matrix.data()) {
+        if (!std::isfinite(value)) throw std::overflow_error("nonfinite result");
+    }
 }
 
 QString operationHint(int operation)
@@ -193,6 +200,7 @@ QString operationHint(int operation)
     case MatrixProduct: return QStringLiteral("A 的列数必须等于 B 的行数，结果为 A × B。");
     case Gaussian: return QStringLiteral("部分主元消元得到行阶梯形，结果不做主元归一化。");
     case Solve: return QStringLiteral("求解 A x = b；b 的行数随 A 同步，支持矩形系数矩阵。");
+    case PivotedLU: return QStringLiteral("对 A 做带行交换的 LU 分解，计算后可切换查看 L、U、P。");
     default: return {};
     }
 }
@@ -228,7 +236,8 @@ MatrixWindow::MatrixWindow(QWidget* parent) : QWidget(parent)
     operation_->addItems({QStringLiteral("行列式 det(A)"), QStringLiteral("转置 Aᵀ"),
                          QStringLiteral("矩阵加法 A + B"), QStringLiteral("矩阵减法 A − B"),
                          QStringLiteral("数乘 A × k"), QStringLiteral("矩阵乘法 A × B"),
-                         QStringLiteral("高斯消元"), QStringLiteral("方程组 A x = b")});
+                         QStringLiteral("高斯消元"), QStringLiteral("方程组 A x = b"),
+                         QStringLiteral("LU 分解 PA ≈ LU")});
     operation_->setMinimumWidth(210);
     toolbar->addWidget(operation_);
     auto* example = new QPushButton(QStringLiteral("填入示例"), this);
@@ -276,17 +285,26 @@ MatrixWindow::MatrixWindow(QWidget* parent) : QWidget(parent)
     resultLabel_ = new QLabel(resultBox);
     resultLabel_->setObjectName("resultLabel");
     resultLabel_->setWordWrap(true);
+    luFactor_ = new QComboBox(resultBox);
+    luFactor_->setObjectName("luFactorInput");
+    luFactor_->setAccessibleName(QStringLiteral("选择 LU 分解结果"));
+    luFactor_->addItems({QStringLiteral("L · 下三角"), QStringLiteral("U · 消元结果"),
+                        QStringLiteral("P · 行置换")});
     resultTable_ = new MatrixTableWidget(0, 0, resultBox);
     resultTable_->setObjectName("resultTable");
     resultTable_->verticalHeader()->hide();
     resultTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     resultTable_->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    resultLayout->addWidget(resultLabel_);
+    auto* resultHeader = new QHBoxLayout();
+    resultHeader->addWidget(resultLabel_, 1);
+    resultHeader->addWidget(luFactor_, 0, Qt::AlignTop);
+    resultLayout->addLayout(resultHeader);
     resultLayout->addWidget(resultTable_, 1);
     root->addWidget(resultBox, 2);
     connect(operation_, &QComboBox::currentIndexChanged, this, [this] { updateOperation(); });
     connect(example, &QPushButton::clicked, this, [this] { loadExample(); });
     connect(calculateButton, &QPushButton::clicked, this, [this] { calculate(); });
+    connect(luFactor_, &QComboBox::currentIndexChanged, this, [this] { showLUFactor(); });
     connect(scalar_, &QLineEdit::textChanged, this, [this] { resetResult(); });
     connect(copyButton_, &QPushButton::clicked, this, [this] {
         QApplication::clipboard()->setText(resultText_);
@@ -370,6 +388,8 @@ void MatrixWindow::resetResult()
     if (!resultLabel_) return;
     resultLabel_->setStyleSheet("color: #536078;");
     resultLabel_->setText(QStringLiteral("填入矩阵，点击“计算”。支持小数及科学计数法；编辑时可用方向键移动。"));
+    luResult_.reset();
+    luFactor_->hide();
     resultTable_->hide();
     resultText_.clear();
     copyButton_->setEnabled(false);
@@ -377,9 +397,7 @@ void MatrixWindow::resetResult()
 
 void MatrixWindow::showError(const QString& message)
 {
-    resultTable_->hide();
-    resultText_.clear();
-    copyButton_->setEnabled(false);
+    resetResult();
     resultLabel_->setStyleSheet("color: #b00020;");
     resultLabel_->setText(message);
 }
@@ -407,9 +425,7 @@ Matrix<double> MatrixWindow::readMatrix(InputPanel& panel, const QString& name)
 
 void MatrixWindow::showMatrix(const Matrix<double>& matrix, const QString& description)
 {
-    for (double value : matrix.data()) {
-        if (!std::isfinite(value)) throw std::overflow_error("nonfinite result");
-    }
+    requireFiniteResult(matrix);
     resultTable_->setRowCount(matrix.rows());
     resultTable_->setColumnCount(matrix.columns());
     resultTable_->prepareCells();
@@ -428,6 +444,17 @@ void MatrixWindow::showMatrix(const Matrix<double>& matrix, const QString& descr
     resultLabel_->setText(description + QStringLiteral("  ·  %1 行 × %2 列").arg(matrix.rows()).arg(matrix.columns()));
     copyButton_->setEnabled(true);
     resultTable_->show();
+}
+
+void MatrixWindow::showLUFactor()
+{
+    if (!luResult_) return;
+
+    switch (luFactor_->currentIndex()) {
+    case 0: showMatrix(luResult_->L, QStringLiteral("PA ≈ LU · 单位下三角矩阵 L")); break;
+    case 1: showMatrix(luResult_->U, QStringLiteral("PA ≈ LU · 消元结果 U")); break;
+    case 2: showMatrix(luResult_->P, QStringLiteral("PA ≈ LU · 行置换矩阵 P")); break;
+    }
 }
 
 void MatrixWindow::calculate()
@@ -468,6 +495,15 @@ void MatrixWindow::calculate()
             const Matrix<double> result(a.rows(), a.columns(), reduced.data);
             showMatrix(result, QStringLiteral("行阶梯形 · 数值秩 %1 · 换行 %2 次")
                 .arg(static_cast<qlonglong>(rank)).arg(reduced.exchangeCount));
+        } else if (op == PivotedLU) {
+            luResult_ = numlab::linalg::lu_decompose(a);
+            requireFiniteResult(luResult_->L);
+            requireFiniteResult(luResult_->U);
+            requireFiniteResult(luResult_->P);
+            const QSignalBlocker blocker(luFactor_);
+            luFactor_->setCurrentIndex(0);
+            showLUFactor();
+            luFactor_->show();
         } else {
             const auto b = readMatrix(b_, op == Solve ? QStringLiteral("向量 b") : QStringLiteral("矩阵 B"));
             if (op == Addition || op == Subtraction) {
@@ -531,7 +567,7 @@ void MatrixWindow::loadExample()
         fillInput(b_, 2, 1, {5, 7});
     } else if (op == Transpose) {
         fillInput(a_, 2, 3, {1, 2, 3, 4, 5, 6});
-    } else if (op == Gaussian) {
+    } else if (op == Gaussian || op == PivotedLU) {
         fillInput(a_, 3, 3, {0, 2, 1, 1, 0, 3, 4, 5, 6});
     } else {
         fillInput(a_, 2, 2, {2, 1, 1, 3});

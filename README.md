@@ -70,7 +70,7 @@ ctest --test-dir build-core -L linalg --output-on-failure
 
 ## 可选 Qt 界面
 
-界面支持行列式、转置、矩阵加减、数乘、矩阵乘法、高斯消元和方程组求解，提供双矩阵输入、示例填充及结果复制。使用说明见 [Qt 界面说明](docs/GUI.md)。
+界面支持行列式、转置、矩阵加减、数乘、矩阵乘法、高斯消元、方程组求解和带行交换的 LU 分解，提供双矩阵输入、示例填充及结果复制。使用说明见 [Qt 界面说明](docs/GUI.md)。
 
 Windows 下可以双击项目根目录的 [Build-Qt.cmd](Build-Qt.cmd) 开启 Qt 并构建界面。在终端运行 `./Build-Qt.cmd --run --no-pause` 可在构建后启动程序。
 

@@ -164,6 +164,39 @@ int main(int argc, char* argv[])
         f.example(7); f.click("calculateButton"); f.result(2, 1, {1.6, 1.8});
         require(f.widget<QLabel>("resultLabel")->text().contains(QStringLiteral("最大残差")), "residual shown");
     });
+    check("pivoted LU shows and copies the selected factor", [](Fixture& f) {
+        f.example(8); f.click("calculateButton");
+        auto* factors = f.widget<QComboBox>("luFactorInput");
+        require(factors->isVisible(), "LU factor selector visible");
+        require(!f.widget<QGroupBox>("bPanel")->isVisible(), "LU only uses A");
+        f.result(3, 3, {1, 0, 0, 0, 1, 0, 0.25, -0.625, 1});
+        factors->setCurrentIndex(1);
+        f.result(3, 3, {4, 5, 6, 0, 2, 1, 0, 0, 2.125});
+        factors->setCurrentIndex(2);
+        f.result(3, 3, {0, 0, 1, 1, 0, 0, 0, 1, 0});
+        f.click("copyButton");
+        require(QApplication::clipboard()->text() == "0\t0\t1\n1\t0\t0\n0\t1\t0", "copies P rather than L or U");
+    });
+    check("rectangular LU and editing invalidation", [](Fixture& f) {
+        f.operation(8); f.input("a", 2, 3, {0, 1, 2, 0, 3, 4}); f.click("calculateButton");
+        auto* factors = f.widget<QComboBox>("luFactorInput");
+        f.result(2, 2, {1, 0, 1.0 / 3, 1});
+        factors->setCurrentIndex(1);
+        f.result(2, 3, {0, 3, 4, 0, 0, 2.0 / 3});
+        f.widget<QTableWidget>("aTable")->item(0, 0)->setText("1");
+        require(!factors->isVisible(), "old factors hidden after editing A");
+        factors->setCurrentIndex(2);
+        require(!f.widget<QTableWidget>("resultTable")->isVisible(), "stale result cannot be shown");
+        require(!f.widget<QPushButton>("copyButton")->isEnabled(), "stale factor cannot be copied");
+        f.click("calculateButton");
+        f.operation(0);
+        require(!factors->isVisible(), "factor selector hidden for other operations");
+    });
+    check("LU rejects a nonfinite U before displaying any factor", [](Fixture& f) {
+        f.operation(8); f.input("a", 2, 2, {1e308, 1e308, 1e308, -1e308});
+        f.click("calculateButton"); f.error(QStringLiteral("超出有限数值范围"));
+        require(!f.widget<QComboBox>("luFactorInput")->isVisible(), "no partial LU result");
+    });
     check("overdetermined consistent system", [](Fixture& f) {
         f.operation(7); f.input("a", 3, 2, {1, 0, 0, 1, 1, 1}); f.input("b", 3, 1, {2, 3, 5});
         f.click("calculateButton"); f.result(2, 1, {2, 3});
@@ -285,7 +318,7 @@ int main(int argc, char* argv[])
 
     if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--screenshot") {
         Fixture preview;
-        preview.example(5);
+        preview.example(8);
         preview.click("calculateButton");
         QApplication::processEvents();
         require(preview.window.grab().save(QString::fromLocal8Bit(argv[2])), "save preview");
