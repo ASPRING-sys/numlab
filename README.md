@@ -1,33 +1,45 @@
 # NumLab
 
-用于学习现代 C++、线性代数与数值计算的项目。当前支持矩阵存储、元素访问、转置、带部分主元选取的高斯消元和行列式计算。
+用于学习现代 C++、线性代数与数值计算的项目。支持矩阵基础运算、带部分主元选取的高斯消元、行列式、线性方程组求解和带行置换的 LU 分解，并提供 Qt 图形界面。
 
-当前 `numlab::Matrix` 使用 `double`，尚未模板化。目录拆分不代表 `Matrix<T>`、四则运算或求解器已经完成。
+`Matrix<T>` 使用连续内存存储，支持多种元素类型；消元、求解和 LU 等数值算法当前使用 `Matrix<double>`。
+
+## 直接下载体验
+
+打开 [Releases 下载页](https://github.com/ASPRING-sys/numlab/releases)，下载 **Windows-x64 ZIP**，
+全部解压后双击 **NumLab.exe**。不需要安装 Qt、CMake 或编译器。
+不要选择 GitHub 自动生成的 Source code 源码包来运行程序。
+
+选择运算后点击“填入示例 → 计算”即可试用；LU 的结果区可切换 L、U、P。
+本版支持唯一解计算，并提示无解或无穷多解；通解、矩阵求逆和 CSV 导出仍在开发计划中。
+支持的运行环境为 64 位 Windows 10/11。更多说明见 [分发与打包](docs/RELEASE.md)。
 
 ## 目录
 
 ```text
 linear_algebra_tools/             项目目录暂时保留原名
 ├── CMakeLists.txt
+├── Build-Qt.cmd                 本机一键构建 Qt 界面
+├── Package-Qt.cmd               本机一键构建并打包 Windows 体验版
 ├── include/numlab/
-│   ├── core/matrix.h             Matrix 的公开接口
+│   ├── core/matrix.h             Matrix<T> 的接口与模板实现
 │   └── linalg/
 │       ├── gaussian_elimination.h
-│       └── determinant.h
+│       ├── determinant.h
+│       ├── solve.h
+│       ├── lu.h
+│       └── tolerance.h
 ├── src/
-│   ├── core/matrix.cpp           元素访问、转置
 │   └── linalg/
 │       ├── gaussian_elimination.cpp
-│       └── determinant.cpp
-├── apps/numlab_gui/              原有 Qt 界面，可选构建
-├── tests/
-│   ├── core/matrix_test.cpp
-│   ├── linalg/gaussian_test.cpp
-│   ├── linalg/determinant_test.cpp
-│   └── test_support.h
-└── docs/
-    ├── ARCHITECTURE.md
-    └── ROADMAP.md
+│       ├── determinant.cpp
+│       ├── solve.cpp
+│       └── lu.cpp
+├── apps/numlab_gui/              Qt 界面，可选构建
+├── tests/                       core、linalg、GUI 测试
+├── packaging/                   体验版说明与依赖声明
+├── scripts/                     打包脚本
+└── docs/                        架构、GUI、路线图与分发说明
 ```
 
 父目录 `D:/Labs/AGENTS.md` 是项目设计与协作约定的来源。
@@ -61,7 +73,7 @@ ctest --test-dir build-core --output-on-failure
 
 GCC/Clang 目标默认开启 `-Wall -Wextra -Wpedantic`，MSVC 开启 `/W4`。示例中的 `_GLIBCXX_ASSERTIONS` 用于 libstdc++ 容器边界检查。MinGW 的 CTest 环境会优先查找当前编译器所在目录的运行库，避免多个编译器安装混用 DLL。
 
-测试当前保留轻量的 C++ 测试程序，尚未迁移至 GoogleTest。CTest 注册三个测试程序，内部共 52 项检查：核心 27 项、消元 16 项、行列式及元素写入后的算法验证 9 项。
+数学库测试使用轻量的 C++ 测试程序，尚未迁移至 GoogleTest。CTest 注册 9 个数学库测试程序；开启 Qt 界面后增加 1 个 GUI 测试程序，覆盖实际控件和键鼠交互。
 
 ```sh
 ctest --test-dir build-core -L core --output-on-failure
@@ -94,13 +106,13 @@ $env:Path = 'C:\Qt\6.11.2\mingw_64\bin;C:\Qt\Tools\mingw1310_64\bin;' + $env:Pat
 | 旧接口 | 拆分后 |
 | --- | --- |
 | `#include "Matrix.h"` | `#include "numlab/core/matrix.h"` |
-| `matrix.rowReduction()` | `numlab::linalg::gaussian_elimination(matrix)` |
+| `matrix.rowReduction()` | `numlab::linalg::gaussian_elimination(matrix, allowedCol, tolerance)` |
 | `matrix.Determination()` | `numlab::linalg::determinant(matrix)` |
 | `numlab::ReductionResult` | `numlab::linalg::ReductionResult` |
 | `matrix.Transposition()` | 保留此接口，归属 `core` |
 
 调用消元或行列式需另外包含对应的 `numlab/linalg/` 头文件。算法通过 `const Matrix&` 读取矩阵，使用副本运算。
 
-构建目标分别为 `numlab_core`、`numlab_linalg`，供其他 CMake 目标链接的别名是 `numlab::core`、`numlab::linalg`。`numlab_tests` 是编译三个测试程序的汇总目标，实际运行测试使用 CTest。
+构建目标分别为 `numlab_core`、`numlab_linalg`，供其他 CMake 目标链接的别名是 `numlab::core`、`numlab::linalg`。`numlab_tests` 是编译测试程序的汇总目标，实际运行测试使用 CTest。
 
 后续职责与迁移说明见 [架构文档](docs/ARCHITECTURE.md)，尚未实现的内容见 [路线图](docs/ROADMAP.md)。
