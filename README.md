@@ -73,7 +73,7 @@ ctest --test-dir build-core --output-on-failure
 
 GCC/Clang 目标默认开启 `-Wall -Wextra -Wpedantic`，MSVC 开启 `/W4`。示例中的 `_GLIBCXX_ASSERTIONS` 用于 libstdc++ 容器边界检查。MinGW 的 CTest 环境会优先查找当前编译器所在目录的运行库，避免多个编译器安装混用 DLL。
 
-数学库测试使用轻量的 C++ 测试程序，尚未迁移至 GoogleTest。CTest 注册 9 个数学库测试程序；开启 Qt 界面后增加 1 个 GUI 测试程序，覆盖实际控件和键鼠交互。
+数学库测试使用轻量的 C++ 测试程序，尚未迁移至 GoogleTest。CTest 注册 9 个数学库测试；开启 Qt 界面后增加浅色和深色系统配色下的 2 组 GUI 测试，覆盖实际控件和键鼠交互。
 
 ```sh
 ctest --test-dir build-core -L core --output-on-failure

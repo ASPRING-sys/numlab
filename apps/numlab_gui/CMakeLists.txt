@@ -15,7 +15,8 @@ if(BUILD_TESTING)
     target_link_libraries(numlab_gui_tests PRIVATE numlab_gui_widgets Qt6::Test)
     numlab_enable_warnings(numlab_gui_tests)
     add_test(NAME numlab_gui_tests COMMAND numlab_gui_tests)
-    set_tests_properties(numlab_gui_tests PROPERTIES
+    add_test(NAME numlab_gui_dark_tests COMMAND numlab_gui_tests --dark)
+    set_tests_properties(numlab_gui_tests numlab_gui_dark_tests PROPERTIES
         LABELS gui
         TIMEOUT 30
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
@@ -26,6 +27,9 @@ if(BUILD_TESTING)
         string(REPLACE ";" "\\;" numlab_gui_test_path
             "${numlab_qt_bin};${numlab_gui_compiler_bin};$ENV{PATH}")
         set_property(TEST numlab_gui_tests APPEND PROPERTY ENVIRONMENT
+            "PATH=${numlab_gui_test_path}"
+            "QT_PLUGIN_PATH=${numlab_qt_bin}/../plugins")
+        set_property(TEST numlab_gui_dark_tests APPEND PROPERTY ENVIRONMENT
             "PATH=${numlab_gui_test_path}"
             "QT_PLUGIN_PATH=${numlab_qt_bin}/../plugins")
     endif()

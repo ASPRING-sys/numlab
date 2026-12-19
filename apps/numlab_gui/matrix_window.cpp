@@ -2,6 +2,7 @@
 
 #include <QAbstractItemDelegate>
 #include <QAbstractItemView>
+#include <QAbstractSpinBox>
 #include <QApplication>
 #include <QColor>
 #include <QComboBox>
@@ -14,6 +15,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QPainter>
+#include <QPalette>
 #include <QPen>
 #include <QPushButton>
 #include <QScrollBar>
@@ -296,17 +298,46 @@ MatrixWindow::MatrixWindow(QWidget* parent) : QWidget(parent)
 {
     setObjectName("numlabWindow");
     setWindowTitle(QStringLiteral("NumLab · 矩阵实验室"));
-    resize(1060, 780);
-    setMinimumSize(760, 560);
+    resize(1120, 760);
+    setMinimumSize(860, 600);
+
+    // The client area uses a complete light palette even with a dark OS theme.
+    QPalette light = palette();
+    for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+        const QColor text(group == QPalette::Disabled ? "#718096" : "#172b4d");
+        light.setColor(group, QPalette::Window, QColor("#eef2f7"));
+        light.setColor(group, QPalette::WindowText, text);
+        light.setColor(group, QPalette::Base, Qt::white);
+        light.setColor(group, QPalette::AlternateBase, QColor("#f4f7fc"));
+        light.setColor(group, QPalette::Text, text);
+        light.setColor(group, QPalette::Button, QColor("#f4f7fc"));
+        light.setColor(group, QPalette::ButtonText, text);
+        light.setColor(group, QPalette::Highlight, QColor("#dbe8ff"));
+        light.setColor(group, QPalette::HighlightedText, QColor("#172b4d"));
+        light.setColor(group, QPalette::PlaceholderText, QColor("#66758c"));
+    }
+    setPalette(light);
     setStyleSheet(QStringLiteral(
-        "QWidget#numlabWindow { background: #f3f5f9; }"
-        "QGroupBox { background: white; border: 1px solid #d5dce7; border-radius: 8px;"
-        " margin-top: 12px; padding-top: 12px; font-weight: bold; }"
-        "QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 5px; }"
-        "QPushButton { padding: 7px 14px; }"
+        "QWidget#numlabWindow { background: #eef2f7; color: #172b4d; }"
+        "QLabel { color: #172b4d; background: transparent; }"
+        "QGroupBox { background: #f8faff; color: #172b4d; border: 1px solid #bdcce0;"
+        " border-radius: 9px; margin-top: 14px; padding: 16px 10px 10px; font-weight: bold; }"
+        "QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 7px; color: #214575; }"
+        "QGroupBox#operationPanel { background: #e7effc; border-color: #adc3e5; }"
+        "QGroupBox#resultPanel { background: white; border-color: #9fb8d8; }"
+        "QLineEdit, QSpinBox, QComboBox { background: white; color: #172b4d;"
+        " border: 1px solid #b7c6db; border-radius: 5px; padding: 4px 7px; min-height: 24px; }"
+        "QComboBox QAbstractItemView { background: white; color: #172b4d;"
+        " selection-background-color: #dbe8ff; selection-color: #172b4d; }"
+        "QLineEdit:disabled, QSpinBox:disabled { background: #edf1f7; color: #65758d; }"
+        "QPushButton { background: #f8faff; color: #243b5b; border: 1px solid #b7c6db;"
+        " border-radius: 5px; padding: 7px 14px; }"
+        "QPushButton:hover { background: #e8effb; border-color: #7e9fcf; }"
+        "QPushButton:disabled { background: #edf1f7; color: #718096; border-color: #d0d9e5; }"
         "QPushButton#calculateButton { background: #245bdb; color: white;"
-        " border: 0; border-radius: 5px; font-weight: bold; }"
-        "QTableWidget { background: white; border: 0; }"
+        " border: 0; border-radius: 5px; padding: 10px 22px; font-weight: bold; }"
+        "QPushButton#calculateButton:hover { background: #194abf; }"
+        "QTableWidget { background: transparent; color: #172b4d; border: 0; }"
         "QTableWidget::item:selected { background: #edf3ff; color: #172d4f; }"
         "QLineEdit#matrixCellEditor { background: #edf3ff; color: #172d4f;"
         " border: 1px solid #507de3; border-radius: 4px; padding: 0; }"
@@ -316,14 +347,19 @@ MatrixWindow::MatrixWindow(QWidget* parent) : QWidget(parent)
         " border-color: #a8bef1; font-weight: bold; }"));
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(18, 14, 18, 14);
+    root->setSpacing(14);
     auto* title = new QLabel(QStringLiteral("NumLab  矩阵实验室"), this);
+    title->setObjectName("applicationTitle");
     QFont titleFont = title->font();
     titleFont.setPointSize(18);
     titleFont.setBold(true);
     title->setFont(titleFont);
     root->addWidget(title);
+    auto* operationBox = new QGroupBox(QStringLiteral("01  选择运算"), this);
+    operationBox->setObjectName("operationPanel");
+    auto* operationLayout = new QVBoxLayout(operationBox);
     auto* toolbar = new QHBoxLayout();
-    toolbar->addWidget(new QLabel(QStringLiteral("运算"), this));
+    toolbar->addWidget(new QLabel(QStringLiteral("运算类型"), operationBox));
     operation_ = new QComboBox(this);
     operation_->setObjectName("operationInput");
     operation_->addItems({QStringLiteral("行列式 det(A)"), QStringLiteral("转置 Aᵀ"),
@@ -340,19 +376,30 @@ MatrixWindow::MatrixWindow(QWidget* parent) : QWidget(parent)
     toolbar->addStretch();
     toolbar->addWidget(example);
     toolbar->addWidget(clear);
-    root->addLayout(toolbar);
+    operationLayout->addLayout(toolbar);
     hint_ = new QLabel(this);
     hint_->setWordWrap(true);
     hint_->setStyleSheet("color: #536078;");
-    root->addWidget(hint_);
+    operationLayout->addWidget(hint_);
+    root->addWidget(operationBox);
 
-    auto* splitter = new QSplitter(Qt::Horizontal, this);
+    auto* workspace = new QSplitter(Qt::Horizontal, this);
+    workspace->setObjectName("workspaceSplitter");
+    workspace->setChildrenCollapsible(false);
+    auto* inputSection = new QWidget(workspace);
+    inputSection->setObjectName("inputSection");
+    auto* inputLayout = new QVBoxLayout(inputSection);
+    inputLayout->setContentsMargins(0, 0, 4, 0);
+    auto* inputTitle = new QLabel(QStringLiteral("02  输入矩阵"), inputSection);
+    inputTitle->setStyleSheet("color: #214575; font-weight: bold;");
+    inputLayout->addWidget(inputTitle);
+    auto* splitter = new QSplitter(Qt::Vertical, inputSection);
     a_ = createInput(QStringLiteral("矩阵 A"), "a");
     b_ = createInput(QStringLiteral("矩阵 B"), "b");
     splitter->addWidget(a_.box);
     splitter->addWidget(b_.box);
     splitter->setChildrenCollapsible(false);
-    root->addWidget(splitter, 3);
+    inputLayout->addWidget(splitter, 1);
     scalarPanel_ = new QWidget(this);
     auto* scalarLayout = new QHBoxLayout(scalarPanel_);
     scalarLayout->setContentsMargins(0, 0, 0, 0);
@@ -362,7 +409,7 @@ MatrixWindow::MatrixWindow(QWidget* parent) : QWidget(parent)
     scalar_->setMaximumWidth(200);
     scalarLayout->addWidget(scalar_);
     scalarLayout->addStretch();
-    root->addWidget(scalarPanel_);
+    inputLayout->addWidget(scalarPanel_);
 
     auto* actions = new QHBoxLayout();
     auto* calculateButton = new QPushButton(QStringLiteral("计算"), this);
@@ -370,10 +417,10 @@ MatrixWindow::MatrixWindow(QWidget* parent) : QWidget(parent)
     copyButton_ = new QPushButton(QStringLiteral("复制结果"), this);
     copyButton_->setObjectName("copyButton");
     actions->addWidget(calculateButton);
-    actions->addWidget(copyButton_);
     actions->addStretch();
-    root->addLayout(actions);
-    auto* resultBox = new QGroupBox(QStringLiteral("计算结果"), this);
+    inputLayout->addLayout(actions);
+    auto* resultBox = new QGroupBox(QStringLiteral("03  计算结果"), workspace);
+    resultBox->setObjectName("resultPanel");
     auto* resultLayout = new QVBoxLayout(resultBox);
     resultLabel_ = new QLabel(resultBox);
     resultLabel_->setObjectName("resultLabel");
@@ -394,8 +441,23 @@ MatrixWindow::MatrixWindow(QWidget* parent) : QWidget(parent)
     resultHeader->addWidget(resultLabel_, 1);
     resultHeader->addWidget(luFactor_, 0, Qt::AlignTop);
     resultLayout->addLayout(resultHeader);
+    emptyState_ = new QLabel(QStringLiteral("等待计算\n\n在左侧填写矩阵，然后点击“计算”。"), resultBox);
+    emptyState_->setObjectName("emptyResultState");
+    emptyState_->setAlignment(Qt::AlignCenter);
+    emptyState_->setWordWrap(true);
+    emptyState_->setStyleSheet("color: #66758c;");
+    resultLayout->addWidget(emptyState_, 1);
     resultLayout->addWidget(resultFrame_, 1, Qt::AlignCenter);
-    root->addWidget(resultBox, 2);
+    auto* resultActions = new QHBoxLayout();
+    resultActions->addStretch();
+    resultActions->addWidget(copyButton_);
+    resultLayout->addLayout(resultActions);
+    workspace->addWidget(inputSection);
+    workspace->addWidget(resultBox);
+    workspace->setStretchFactor(0, 1);
+    workspace->setStretchFactor(1, 1);
+    workspace->setSizes({520, 520});
+    root->addWidget(workspace, 1);
     connect(operation_, &QComboBox::currentIndexChanged, this, [this] { updateOperation(); });
     connect(example, &QPushButton::clicked, this, [this] { loadExample(); });
     connect(calculateButton, &QPushButton::clicked, this, [this] { calculate(); });
@@ -429,6 +491,10 @@ MatrixWindow::InputPanel MatrixWindow::createInput(const QString& title, const Q
     cols->setObjectName(prefix + "ColumnsInput");
     rows->setRange(1, 20);
     cols->setRange(1, 20);
+    rows->setButtonSymbols(QAbstractSpinBox::PlusMinus);
+    cols->setButtonSymbols(QAbstractSpinBox::PlusMinus);
+    rows->setFixedWidth(84);
+    cols->setFixedWidth(84);
     rows->setValue(2);
     cols->setValue(2);
     dimensions->addWidget(new QLabel(QStringLiteral("行"), box));
@@ -489,7 +555,10 @@ void MatrixWindow::resetResult()
 {
     if (!resultLabel_) return;
     resultLabel_->setStyleSheet("color: #536078;");
-    resultLabel_->setText(QStringLiteral("填入矩阵，点击“计算”。支持小数及科学计数法；编辑时可用方向键移动。"));
+    resultLabel_->setText(QStringLiteral("支持小数和科学计数法；结果可复制。"));
+    emptyState_->setText(QStringLiteral("等待计算\n\n在左侧填写矩阵，然后点击“计算”。"));
+    emptyState_->setStyleSheet("color: #66758c;");
+    emptyState_->show();
     luResult_.reset();
     luFactor_->hide();
     resultFrame_->hide();
@@ -502,6 +571,7 @@ void MatrixWindow::showError(const QString& message)
     resetResult();
     resultLabel_->setStyleSheet("color: #b00020;");
     resultLabel_->setText(message);
+    emptyState_->setText(QStringLiteral("请检查左侧输入后重新计算。"));
 }
 
 Matrix<double> MatrixWindow::readMatrix(InputPanel& panel, const QString& name)
@@ -547,6 +617,7 @@ void MatrixWindow::showMatrix(const Matrix<double>& matrix, const QString& descr
     resultLabel_->setStyleSheet("color: #146c2e;");
     resultLabel_->setText(description + QStringLiteral("  ·  %1 行 × %2 列").arg(matrix.rows()).arg(matrix.columns()));
     copyButton_->setEnabled(true);
+    emptyState_->hide();
     resultFrame_->show();
 }
 
@@ -579,6 +650,8 @@ void MatrixWindow::calculate()
             resultText_ = number(*determinant);
             resultLabel_->setStyleSheet("color: #146c2e; font-weight: bold;");
             resultLabel_->setText("det(A) = " + resultText_);
+            emptyState_->setText(resultText_);
+            emptyState_->setStyleSheet("color: #172b4d; font-size: 32px; font-weight: bold;");
             copyButton_->setEnabled(true);
         } else if (op == Transpose) {
             showMatrix(a.Transposition(), QStringLiteral("转置 Aᵀ"));

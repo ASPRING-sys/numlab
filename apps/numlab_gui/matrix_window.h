@@ -51,6 +51,7 @@ private:
     QWidget* scalarPanel_{};
     QLineEdit* scalar_{};
     QLabel* resultLabel_{};
+    QLabel* emptyState_{};
     QTabBar* luFactor_{};
     MatrixFrame* resultFrame_{};
     MatrixTableWidget* resultTable_{};

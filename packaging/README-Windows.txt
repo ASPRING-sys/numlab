@@ -19,6 +19,11 @@ LU 分解完成后可点击 L / U / P 切换结果。
 请保留 NumLab.exe 旁边的 DLL 文件和 platforms、styles 等文件夹。
 不要只把 NumLab.exe 单独复制出去；分享时请发送完整 ZIP。
 
+首次启动提示
+本体验版尚未进行代码签名，Windows 可能显示 SmartScreen 应用信誉提示。
+请先核对下载来源和 Release 附带的 SHA-256 校验值，仅在确认信任后自行决定是否运行。
+不需要关闭 Defender、SmartScreen 或修改系统安全策略。
+
 反馈时请附上：使用的运算、输入矩阵、预期结果以及实际显示的结果。
 具体构建来源见 build-info.json。
 项目地址：https://github.com/ASPRING-sys/numlab

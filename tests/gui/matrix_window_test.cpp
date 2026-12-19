@@ -6,11 +6,15 @@
 #include <QFontDatabase>
 #include <QGroupBox>
 #include <QHeaderView>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPalette>
+#include <QPixmap>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QSpinBox>
+#include <QSplitter>
 #include <QTabBar>
 #include <QTableWidget>
 #include <QTest>
@@ -103,6 +107,19 @@ struct Fixture {
 int main(int argc, char* argv[])
 {
     QApplication app(argc, argv);
+    QApplication::setStyle("Fusion");
+    if (app.arguments().contains("--dark")) {
+        QPalette dark;
+        for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+            dark.setColor(group, QPalette::Window, QColor("#202124"));
+            dark.setColor(group, QPalette::WindowText, Qt::white);
+            dark.setColor(group, QPalette::Base, QColor("#303134"));
+            dark.setColor(group, QPalette::Text, Qt::white);
+            dark.setColor(group, QPalette::Button, QColor("#303134"));
+            dark.setColor(group, QPalette::ButtonText, Qt::white);
+        }
+        app.setPalette(dark);
+    }
 #ifdef Q_OS_WIN
     // The offscreen platform does not enumerate Windows desktop fonts.
     const int fontId = QFontDatabase::addApplicationFont(qEnvironmentVariable("WINDIR") + "/Fonts/msyh.ttc");
@@ -121,6 +138,34 @@ int main(int argc, char* argv[])
             std::cerr << "FAIL " << name << ": " << error.what() << '\n';
         }
     };
+
+    check("all sections and matrix text remain readable under the inherited theme", [](Fixture& f) {
+        f.example(8); f.click("calculateButton");
+        require(f.widget<QGroupBox>("operationPanel")->title().startsWith("01"), "operation section numbered");
+        require(f.widget<QGroupBox>("resultPanel")->title().startsWith("03"), "result section numbered");
+        require(f.widget<QSplitter>("workspaceSplitter")->orientation() == Qt::Horizontal,
+                "input and result separated side by side");
+        const auto darkText = [](const QWidget* widget, QPalette::ColorRole role) {
+            return widget->palette().color(QPalette::Active, role).lightnessF() < 0.4;
+        };
+        require(darkText(f.widget<QLabel>("applicationTitle"), QPalette::WindowText), "title has dark text");
+        require(darkText(f.widget<QSpinBox>("aRowsInput"), QPalette::Text), "dimensions have dark text");
+        require(darkText(f.widget<QComboBox>("operationInput"), QPalette::Text), "operation has dark text");
+        const auto renderedWindow = f.window.grab().toImage();
+        for (const char* name : {"aTable", "resultTable"}) {
+            auto* table = f.widget<QTableWidget>(name);
+            require(darkText(table, QPalette::Text), "matrix numbers have dark text");
+            const QPoint backgroundPoint = table->viewport()->mapTo(&f.window, QPoint(4, 4));
+            require(renderedWindow.pixelColor(backgroundPoint).lightnessF() > 0.8, "matrix background remains light");
+        }
+    });
+    check("empty result guidance is replaced by numeric results", [](Fixture& f) {
+        require(f.widget<QLabel>("emptyResultState")->isVisible(), "empty result guidance visible");
+        f.example(0); f.click("calculateButton");
+        require(f.widget<QLabel>("emptyResultState")->text() == "5", "scalar result is prominent");
+        f.example(1); f.click("calculateButton");
+        require(!f.widget<QLabel>("emptyResultState")->isVisible(), "guidance hidden for matrix result");
+    });
 
     check("determinant example and clipboard", [](Fixture& f) {
         f.example(0);
@@ -343,12 +388,13 @@ int main(int argc, char* argv[])
                 "input and result use the same font size");
     });
 
-    if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--screenshot") {
+    const int screenshotOption = app.arguments().indexOf("--screenshot");
+    if (screenshotOption >= 0 && screenshotOption + 1 < argc) {
         Fixture preview;
         preview.example(8);
         preview.click("calculateButton");
         QApplication::processEvents();
-        require(preview.window.grab().save(QString::fromLocal8Bit(argv[2])), "save preview");
+        require(preview.window.grab().save(app.arguments().at(screenshotOption + 1)), "save preview");
     }
     std::cout << passed << " GUI checks passed, " << failed << " failed\n";
     return failed == 0 ? 0 : 1;
